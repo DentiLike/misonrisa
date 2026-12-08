@@ -3,6 +3,16 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<style>
+#slCarga{position:fixed;inset:0;z-index:99999;background:#f6f8fb;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;font-family:system-ui,-apple-system,sans-serif;transition:opacity .35s}
+#slCarga.fuera{opacity:0;pointer-events:none}
+#slCarga .lg{width:150px;height:auto;min-height:40px}
+#slCarga .bar{width:200px;height:7px;background:#e2e8f0;border-radius:9px;overflow:hidden}
+#slCarga .bar i{display:block;height:100%;width:40%;background:#2fa8a4;border-radius:9px;animation:slCargaAnda 1.1s ease-in-out infinite}
+@keyframes slCargaAnda{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+#slCarga .tx{color:#475569;font-size:15px;text-align:center;padding:0 24px;line-height:1.4}
+#slCarga button{border:0;background:#1f5b9e;color:#fff;font-size:15px;font-weight:700;border-radius:12px;padding:11px 22px}
+</style>
 <meta name="theme-color" content="#1f5b9e"/>
 <title>SmileLike by Dentilike · Cuidados con Brackets</title>
 <meta name="description" content="Guía interactiva de cuidados con brackets. Solucionador de urgencias, checklist diario y consejos de Mikes Molares. Dentilike."/>
@@ -541,6 +551,23 @@ body.fest-valentin .bocadillo::before{height:5px; background:linear-gradient(90d
 </style>
 </head>
 <body>
+<div id="slCarga" role="status" aria-live="polite">
+  <img class="lg" src="logo-smilelike.png" alt="SmileLike">
+  <div class="bar"><i></i></div>
+  <div class="tx" id="slCargaTx">Cargando tu app…</div>
+  <button id="slCargaBtn" hidden onclick="location.reload()">Reintentar</button>
+</div>
+<script>
+(function(){
+  var t1 = setTimeout(function(){ var x = document.getElementById('slCargaTx'); if(x) x.textContent = 'La señal está lenta, seguimos cargando…'; }, 6000);
+  var t2 = setTimeout(function(){ var x = document.getElementById('slCargaTx'), b = document.getElementById('slCargaBtn'); if(x) x.textContent = 'Está tardando más de lo normal. Puedes esperar o reintentar.'; if(b) b.hidden = false; }, 15000);
+  window.slQuitarCarga = function(){
+    clearTimeout(t1); clearTimeout(t2);
+    var c = document.getElementById('slCarga'); if(!c || c.classList.contains('fuera')) return;
+    c.classList.add('fuera'); setTimeout(function(){ if(c.parentNode) c.parentNode.removeChild(c); }, 400);
+  };
+})();
+</script>
 
 <div class="topbar">
   <button class="back" id="btnBack" onclick="scVolver()">←</button>
@@ -2896,6 +2923,7 @@ async function scRegistrarUso(){
 }
 
 window.addEventListener('DOMContentLoaded', () => {
+  setTimeout(() => { try{ slQuitarCarga(); }catch(e){} }, 0);   // quita la pantalla de carga en cuanto la app está lista (aunque algo falle)
   scAplicarFestividad(); // avatar y saludo festivo si aplica
   scActualizarAvisoProximaCita(); // saludo (con festividad si hay)
   scActualizarBannerInstalar();

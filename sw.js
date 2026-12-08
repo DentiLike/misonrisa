@@ -1,7 +1,7 @@
 // Service Worker ÚNICO de SmileLike: arranque instantáneo (caché) + notificaciones push (FCM).
 // ⚠️ La app debe registrar SOLO este archivo. Dos service workers en el mismo alcance
 //    se reemplazan entre sí y las notificaciones dejan de mostrarse.
-const CACHE_NAME = "smilelike-v39";
+const CACHE_NAME = "smilelike-v40";
 const ASSETS = ["./", "./index.html", "./manifest.json", "./badge.png"];
 
 /* ---------- Notificaciones push (Firebase Cloud Messaging) ---------- */
@@ -41,12 +41,23 @@ self.addEventListener("notificationclick", (event) => {
 /* ---------- Caché: arranque instantáneo ---------- */
 self.addEventListener("install", (e) => {
   self.skipWaiting();
-  e.waitUntil(caches.open(CACHE_NAME).then((c) => Promise.all(ASSETS.map((u) => c.add(u).catch(() => {})))));
+  // Siempre la versión recién publicada (sin pasar por la memoria del navegador)
+  e.waitUntil(caches.open(CACHE_NAME).then((c) => Promise.all(ASSETS.map((u) =>
+    fetch(new Request(u, { cache: "reload" })).then((r) => { if (r && r.ok) return c.put(u, r); }).catch(() => {})
+  ))));
 });
 
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))));
-  self.clients.claim();
+  e.waitUntil((async () => {
+    const viejos = (await caches.keys()).filter((k) => k !== CACHE_NAME);
+    await Promise.all(viejos.map((k) => caches.delete(k)));
+    await self.clients.claim();
+    // Si venía de una versión anterior, la pantalla abierta (aunque esté trabada) se recarga sola con la nueva
+    if (viejos.length) {
+      const lista = await self.clients.matchAll({ type: "window" });
+      await Promise.all(lista.map((c) => (c.navigate ? c.navigate(c.url) : null)).map((p) => Promise.resolve(p).catch(() => {})));
+    }
+  })());
 });
 
 self.addEventListener("fetch", (e) => {
@@ -55,13 +66,13 @@ self.addEventListener("fetch", (e) => {
   if (u.includes("firestore") || u.includes("firebase") || u.includes("googleapis") || u.includes("gstatic")) return;
 
   if (e.request.mode === "navigate") {
-    e.respondWith(caches.match("./index.html").then((cached) => {
-      const red = fetch(e.request).then((res) => {
-        if (res && res.status === 200) { const copia = res.clone(); caches.open(CACHE_NAME).then((c) => c.put("./index.html", copia)); }
-        return res;
-      }).catch(() => cached);
-      return cached || red;
-    }));
+    // Abre al instante con la copia guardada; por detrás trae la página nueva para la próxima vez
+    const red = fetch(e.request.url, { cache: "no-cache", credentials: "same-origin" }).then((res) => {
+      if (res && res.status === 200) { const copia = res.clone(); return caches.open(CACHE_NAME).then((c) => c.put("./index.html", copia)).then(() => res); }
+      return res;
+    });
+    e.waitUntil(red.catch(() => {}));
+    e.respondWith(caches.match("./index.html").then((cached) => cached || red.catch(() => cached)));
     return;
   }
   e.respondWith(caches.match(e.request).then((cached) => {
