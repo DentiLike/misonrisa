@@ -26,7 +26,7 @@
 <link rel="apple-touch-icon" href="favicon.png"/>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap"></noscript>
 <style>
 :root{
   --azul:#1f5b9e; --azul-osc:#14406e; --azul-claro:#eff6ff;
@@ -260,6 +260,22 @@ img{max-width:100%; display:block}
 .plan-nota{font-size:.72rem; color:var(--gris-cl); text-align:center; margin-top:12px; line-height:1.4; font-style:italic}
 
 /* Barra de ortodoncia (fases) */
+.gar-panel{background:#fff; border:1.5px solid var(--borde); border-radius:20px; padding:20px; margin-top:16px; box-shadow:var(--sombra)}
+.gar-panel .gar-head{color:var(--azul-osc); font-weight:700; font-size:1.1rem; font-family:'Fredoka',sans-serif; margin-bottom:2px}
+.gar-panel .gar-sub{color:var(--gris); font-size:.8rem; margin-bottom:12px; line-height:1.45}
+.gar-item{border:2px solid var(--teal); border-radius:16px; overflow:hidden; margin-top:12px}
+.gar-item .gi-top{background:var(--teal); color:#04342c; font-weight:700; font-size:.82rem; padding:7px 12px; display:flex; justify-content:space-between; gap:8px}
+.gar-item .gi-body{padding:12px}
+.gar-item .gi-dientes{font-size:.82rem; color:#334155; margin-bottom:4px}
+.gar-item .gi-reloj{font-size:2rem; font-weight:800; color:var(--azul-osc); letter-spacing:1px; font-variant-numeric:tabular-nums; line-height:1.1}
+.gar-item .gi-rl{font-size:.7rem; color:var(--gris)}
+.gar-item .gi-bar{height:8px; background:var(--borde); border-radius:9px; margin:8px 0 10px; overflow:hidden}
+.gar-item .gi-bar i{display:block; height:100%; background:var(--teal-osc); border-radius:9px; transition:width .6s}
+.gar-item .gi-txt{font-size:.84rem; color:#334155; line-height:1.45}
+.gar-item .gi-wa{display:block; width:100%; margin-top:10px; background:var(--azul-claro); color:var(--azul); border:1px solid #bfd6f2; border-radius:12px; padding:9px; font-weight:700; font-size:.85rem}
+.gar-item.ultimas{border-color:var(--ambar)} .gar-item.ultimas .gi-top{background:#fac775; color:#633806}
+.gar-item.ultimas .gi-reloj{color:#854f0b} .gar-item.ultimas .gi-bar i{background:var(--ambar)}
+.gar-vacia{background:var(--fondo); border-radius:14px; padding:12px; font-size:.84rem; color:var(--gris); text-align:center}
 .orto-panel{background:linear-gradient(160deg,var(--teal-osc),var(--azul)); border-radius:20px; padding:20px; margin-top:16px; box-shadow:0 12px 30px rgba(20,64,110,.25)}
 .orto-panel .orto-head{color:#fff; font-weight:700; font-size:1.1rem; font-family:'Fredoka',sans-serif; margin-bottom:3px}
 .orto-panel .orto-sub{color:rgba(255,255,255,.8); font-size:.8rem; margin-bottom:16px}
@@ -711,10 +727,6 @@ body.fest-valentin .bocadillo::before{height:5px; background:linear-gradient(90d
   </div>
 </div>
 
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
 
 <script>
 /* ============================================================
@@ -733,13 +745,113 @@ const firebaseConfig = {
 };
 let scDB = null, scAuth = null, scFbOK = false, scAuthListo = false;
 let scMessaging = null;
-try {
-  firebase.initializeApp(firebaseConfig);
+// El motor de Firebase (~600 KB) se descarga en segundo plano: la app abre y muestra tus datos sin esperarlo.
+// Solo se espera cuando hace falta escribir (confirmar cita, notificaciones…).
+const SC_FB_VER = '10.12.2', SC_FB_MODS = ['app', 'firestore', 'auth', 'messaging'];
+const scFbScripts = {};
+let scFbCarga = null;
+function scCargarScriptFb(m){
+  if(scFbScripts[m] === 'ok') return Promise.resolve();
+  return new Promise((ok, mal) => {
+    const s = document.createElement('script');
+    s.src = 'https://www.gstatic.com/firebasejs/' + SC_FB_VER + '/firebase-' + m + '-compat.js';
+    s.async = false;
+    s.onload = () => { scFbScripts[m] = 'ok'; ok(); };
+    s.onerror = () => { s.remove(); mal(new Error('no cargó ' + m)); };
+    document.head.appendChild(s);
+  });
+}
+async function scCargarFirebase(){
+  await scCargarScriptFb('app');
+  await Promise.all(SC_FB_MODS.slice(1).map(scCargarScriptFb));
+  if(!firebase.apps.length) firebase.initializeApp(firebaseConfig);
   scDB = firebase.firestore();
   scAuth = firebase.auth();
   scFbOK = true;
   try { scMessaging = firebase.messaging(); } catch(e){ console.log('messaging no disponible', e); }
-} catch(e) { console.error('Firebase init error', e); }
+  try { scAlCargarFirebase(); } catch(e){}
+  return true;
+}
+// Devuelve true cuando el motor está listo; si tarda más de "tope" ms responde false (y sigue cargando por detrás)
+function scAsegurarFirebase(tope){
+  if(scFbOK) return Promise.resolve(true);
+  if(!scFbCarga) scFbCarga = scCargarFirebase().catch(e => { console.error('Firebase no cargó', e); scFbCarga = null; return false; });
+  return Promise.race([scFbCarga, new Promise(r => setTimeout(() => r(scFbOK), tope || 25000))]);
+}
+function scAlCargarFirebase(){
+  scActualizarBotonPush();
+  // notificaciones recibidas mientras la app está abierta
+  if(scMessaging){
+    try{
+      scMessaging.onMessage(function(payload){
+        const t = (payload.notification && payload.notification.title) || 'SmileLike';
+        const b = (payload.notification && payload.notification.body) || '';
+        alert(`🔔 ${t}\n\n${b}`);
+      });
+    }catch(e){ console.log('onMessage no disponible', e); }
+  }
+}
+
+// ===== Lectura rápida (una sola petición pequeña, sin el motor de Firebase) =====
+const SC_FS = 'https://firestore.googleapis.com/v1/projects/' + firebaseConfig.projectId + '/databases/(default)/documents/';
+function scFetchTope(url, op, ms){
+  const ac = ('AbortController' in window) ? new AbortController() : null;
+  const tm = setTimeout(() => { if(ac) ac.abort(); }, ms || 20000);
+  return fetch(url, Object.assign({}, op || {}, ac ? { signal: ac.signal } : {})).finally(() => clearTimeout(tm));
+}
+function scConTope(p, ms){ return Promise.race([p, new Promise((_, mal) => setTimeout(() => mal(new Error('tiempo')), ms))]); }
+function scTokLeer(){ try{ return JSON.parse(localStorage.getItem('sc_tok') || 'null'); }catch(e){ return null; } }
+async function scTokenAnonimo(forzar){
+  const t0 = scTokLeer();
+  if(!forzar && t0 && t0.id && t0.exp > Date.now() + 120000) return t0.id;
+  const guardar = (id, rf, seg) => { const t = { id, rf, exp: Date.now() + (parseInt(seg, 10) || 3600) * 1000 }; try{ localStorage.setItem('sc_tok', JSON.stringify(t)); }catch(e){} return id; };
+  if(t0 && t0.rf){
+    try{
+      const r = await scFetchTope('https://securetoken.googleapis.com/v1/token?key=' + firebaseConfig.apiKey, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(t0.rf) }, 20000);
+      if(r.ok){ const j = await r.json(); return guardar(j.id_token, j.refresh_token, j.expires_in); }
+    }catch(e){}
+  }
+  const r = await scFetchTope('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + firebaseConfig.apiKey, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ returnSecureToken: true }) }, 20000);
+  if(!r.ok) throw new Error('auth ' + r.status);
+  const j = await r.json();
+  return guardar(j.idToken, j.refreshToken, j.expiresIn);
+}
+function scFsDec(v){
+  if(!v || typeof v !== 'object') return null;
+  if('stringValue' in v) return v.stringValue;
+  if('integerValue' in v) return Number(v.integerValue);
+  if('doubleValue' in v) return Number(v.doubleValue);
+  if('booleanValue' in v) return v.booleanValue;
+  if('nullValue' in v) return null;
+  if('timestampValue' in v) return v.timestampValue;
+  if('mapValue' in v){ const o = {}, f = v.mapValue.fields || {}; for(const k in f) o[k] = scFsDec(f[k]); return o; }
+  if('arrayValue' in v) return (v.arrayValue.values || []).map(scFsDec);
+  if('referenceValue' in v) return v.referenceValue;
+  return null;
+}
+function scFsDoc(j){ const o = {}, f = (j && j.fields) || {}; for(const k in f) o[k] = scFsDec(f[k]); return o; }
+function scFsVal(v){
+  if(v === null || v === undefined) return { nullValue: null };
+  if(typeof v === 'boolean') return { booleanValue: v };
+  if(typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if(Array.isArray(v)) return { arrayValue: { values: v.map(scFsVal) } };
+  if(typeof v === 'object'){ const f = {}; for(const k in v) f[k] = scFsVal(v[k]); return { mapValue: { fields: f } }; }
+  return { stringValue: String(v) };
+}
+// Pide algo a Firestore con el pase anónimo; si el pase venció, saca otro y repite una vez
+async function scFsPedir(ruta, op, ms){
+  const base = ruta.charAt(0) === ':' ? SC_FS.slice(0, -1) : SC_FS;
+  const ir = (id) => scFetchTope(base + ruta, Object.assign({}, op || {}, { headers: Object.assign({ 'Content-Type': 'application/json' }, (op && op.headers) || {}, { Authorization: 'Bearer ' + id }) }), ms || 20000);
+  let r = await ir(await scTokenAnonimo(false));
+  if(r.status === 401 || r.status === 403) r = await ir(await scTokenAnonimo(true));
+  return r;
+}
+async function scLeerDocRest(llave){
+  const r = await scFsPedir('citas_pacientes/' + llave);
+  if(r.status === 404) return false;
+  if(!r.ok) throw new Error('fs ' + r.status);
+  return scFsDoc(await r.json());
+}
 
 // ⚠️ VAPID key de Firebase (Configuración → Cloud Messaging → Web Push certificates)
 const SC_VAPID_KEY = "BJbyEqKprY2XnKuxc7RH6Bje2lGH3YbU1mCYtQ5yXmL5vRLAqFRT91nLouRtATu6OJ9LK0LcuIxwMMRzJALbxqA";
@@ -751,6 +863,7 @@ function scPushSoportado(){
 
 // Pide permiso, obtiene el token y lo guarda en el documento del paciente
 async function scActivarNotificaciones(){
+  await scAsegurarFirebase(30000);
   if(!scPushSoportado()){
     alert('Tu dispositivo o navegador no permite notificaciones. Si usas iPhone, primero instala la app en tu pantalla de inicio.');
     return false;
@@ -809,8 +922,9 @@ async function scGetSwReg(){
 //  - solo escribe en Firestore cuando algo cambió
 async function scRenovarToken(forzar){
   try{
-    if(!scPushSoportado() || !scFbOK) return;
-    if(Notification.permission !== 'granted') return;
+    if(!('Notification' in window) || Notification.permission !== 'granted') return;
+    if(localStorage.getItem('sc_push_activo') !== '1' || !scCitasVinculado()) return;
+    if(!(await scAsegurarFirebase()) || !scPushSoportado()) return;
     if(localStorage.getItem('sc_push_activo') !== '1') return;
     if(!scCitasVinculado()) return;
     const ultima = parseInt(localStorage.getItem('sc_push_renov_ts') || '0', 10);
@@ -849,7 +963,7 @@ async function scCargarPrefs(){
   if(scPrefsCargadas) return;
   try{
     const tel = localStorage.getItem('sc_citas_tel'), cod = localStorage.getItem('sc_citas_codigo');
-    if(!tel || !cod || !scFbOK) return;
+    if(!tel || !cod || !(await scAsegurarFirebase())) return;
     if(!scAuthListo) await scIniciarAuth();
     const llave = await scHashLlave(tel, cod);
     const doc = await scDB.collection('citas_pacientes').doc(llave).get();
@@ -947,7 +1061,7 @@ function scActualizarBotonPush_viejo(){
 }
 
 async function scIniciarAuth(){
-  if(!scFbOK){ scSetSync(false); return; }
+  if(!(await scAsegurarFirebase())){ scSetSync(false); return; }
   try { await scAuth.signInAnonymously(); scAuthListo = true; scSetSync(true); }
   catch(e){ console.error('auth error', e); scSetSync(false); }
 }
@@ -1416,7 +1530,16 @@ function scHorasEntre(ini, fin){
 
 async function scCargarHorarios(){
   if(scHorariosClinica) return scHorariosClinica;
-  if(!scFbOK) return scHorarioPorDefecto();
+  try{
+    const r = await scFsPedir(':batchGet', { method: 'POST', body: JSON.stringify({ documents: ['horarios', 'disponibilidad'].map(d => 'projects/' + firebaseConfig.projectId + '/databases/(default)/documents/config_publica/' + d) }) });
+    if(!r.ok) throw new Error('fs ' + r.status);
+    const lista = await r.json(); let h = null, d = null;
+    (Array.isArray(lista) ? lista : []).forEach(x => { if(x && x.found){ const nom = String(x.found.name || '').split('/').pop(); if(nom === 'horarios') h = scFsDoc(x.found); if(nom === 'disponibilidad') d = scFsDoc(x.found); } });
+    scHorariosClinica = h || scHorarioPorDefecto();
+    scDisponibilidad = (d && d.dias) ? d.dias : null;
+    return scHorariosClinica;
+  }catch(e){ console.warn('horarios rápidos fallaron, uso el motor', e); }
+  if(!(await scAsegurarFirebase(20000))) return scHorarioPorDefecto();
   try{
     if(!scAuthListo) await scIniciarAuth();
     const doc = await scDB.collection('config_publica').doc('horarios').get();
@@ -1663,13 +1786,11 @@ async function scEnviarSolicitud(){
   if(!tel || !cod){ alert('Necesitas vincular tu teléfono primero en Mis citas.'); return; }
 
   // obtener el nombre del paciente (el mismo que usa en citas_pacientes)
-  let nombre = '';
-  try{
-    if(!scAuthListo) await scIniciarAuth();
-    const llave = await scHashLlave(tel, cod);
-    const doc = await scDB.collection('citas_pacientes').doc(llave).get();
-    nombre = doc.exists ? (doc.data().nombre || '') : '';
-  }catch(e){ console.error('lookup nombre error', e); }
+  let nombre = scNombrePac || '';
+  if(!nombre){
+    try{ await scLeerCitasDeFirebase(tel, cod); nombre = scNombrePac || ''; }
+    catch(e){ console.error('lookup nombre error', e); }
+  }
   if(!nombre) nombre = 'Paciente';
 
   const btn = document.getElementById('agBtnEnviar');
@@ -1694,7 +1815,15 @@ async function scEnviarSolicitud(){
       datos.fechaOriginal = modo.fechaOriginal;
       datos.horaOriginal = modo.horaOriginal;
     }
-    await scDB.collection('solicitudes').add(datos);
+    let r = null;
+    try{ r = await scFsPedir('solicitudes', { method: 'POST', body: JSON.stringify({ fields: scFsVal(datos).mapValue.fields }) }, 25000); }
+    catch(e){ throw e; }   // sin respuesta: no se reintenta solo para no duplicar la solicitud
+    if(!r.ok){
+      console.warn('envío rápido rechazado', r.status);
+      if(!(await scAsegurarFirebase(25000))) throw new Error('sin-conexion');
+      if(!scAuthListo) await scIniciarAuth();
+      await scDB.collection('solicitudes').add(datos);
+    }
     // guardar marca local de solicitud pendiente (para mostrar estado al paciente)
     const pendientes = JSON.parse(localStorage.getItem('sc_solicitudes_pend')||'[]');
     pendientes.push(modo
@@ -1762,6 +1891,7 @@ function scDesvincularCitas(){
   if (!confirm('¿Quieres desvincular este dispositivo? Tendrás que volver a poner tu teléfono y código.')) return;
   localStorage.removeItem('sc_citas_tel');
   localStorage.removeItem('sc_citas_codigo');
+  localStorage.removeItem('sc_doc_cache');
   scDatosCargados = false; scOrtoData = { activa:false, porcentaje:0, faseTexto:'Fase 1: Alineación y nivelación' };
   scCitasCache = [];
   scRenderCitas();
@@ -1769,30 +1899,79 @@ function scDesvincularCitas(){
 
 // Lee el documento del paciente en Firebase usando el hash.
 // Devuelve: true (encontró), false (no existe), null (error de conexión)
-async function scLeerCitasDeFirebase(tel, cod){
-  if(!scFbOK) return null;
+// Copia de la ficha en el celular: la app abre al instante (aunque no haya señal) y luego se actualiza sola
+const SC_DOC_CAMPOS = ['nombre', 'citas', 'plan', 'avisosRechazo', 'estudios', 'puedeColocacion', 'colocacionPend', 'ortodoncia', 'ortoPorcentaje', 'ortoFaseTexto', 'garantias'];
+let scNombrePac = '';
+function scAplicarDoc(data){
+  data = data || {};
+  scNombrePac = data.nombre || '';
+  scCitasCache = (data.citas||[]).slice().sort((a,b)=> (a.fechaISO||'').localeCompare(b.fechaISO||''));
+  scPlanCache = data.plan || [];
+  scAvisosRechazo = data.avisosRechazo || [];
+  scEstudiosCache = data.estudios || [];
+  scPuedeColocacion = data.puedeColocacion === true;
+  scColocPend = data.colocacionPend ? 'coloc' : '';
+  scGarantias = Array.isArray(data.garantias) ? data.garantias : [];
+  scDatosCargados = true;
+  scOrtoData = {
+    activa: !!data.ortodoncia,
+    porcentaje: data.ortoPorcentaje || 0,
+    faseTexto: data.ortoFaseTexto || 'Fase 1: Alineación y nivelación'
+  };
+}
+function scCacheClave(tel, cod){ return String(tel || '').replace(/\D/g, '') + '|' + String(cod || '').trim(); }
+function scCacheGuardar(tel, cod, data){
   try{
-    if(!scAuthListo) await scIniciarAuth();
+    const d = {}; SC_DOC_CAMPOS.forEach(k => { if(data[k] !== undefined) d[k] = data[k]; });
+    localStorage.setItem('sc_doc_cache', JSON.stringify({ k: scCacheClave(tel, cod), t: Date.now(), d }));
+  }catch(e){}
+}
+function scCacheUsar(tel, cod){
+  try{
+    const c = JSON.parse(localStorage.getItem('sc_doc_cache') || 'null');
+    if(!c || c.k !== scCacheClave(tel, cod) || !c.d) return false;
+    scAplicarDoc(c.d); return true;
+  }catch(e){ return false; }
+}
+function scFirmaDatos(){ try{ return JSON.stringify([scCitasCache, scPlanCache, scAvisosRechazo, scEstudiosCache, scPuedeColocacion, scColocPend, scOrtoData, scGarantias]); }catch(e){ return String(Math.random()); } }
+
+// Lee el documento del paciente usando el hash.
+// Devuelve: true (encontró), false (no existe), null (sin conexión y sin copia guardada)
+async function scLeerCitasDeFirebase(tel, cod){
+  let data;
+  try{
     const llave = await scHashLlave(tel, cod);
-    const doc = await scDB.collection('citas_pacientes').doc(llave).get();
-    if(!doc.exists){ return false; }
-    const data = doc.data();
-    scCitasCache = (data.citas||[]).slice().sort((a,b)=> (a.fechaISO||'').localeCompare(b.fechaISO||''));
-    scPlanCache = data.plan || [];
-    scAvisosRechazo = data.avisosRechazo || [];
-    scEstudiosCache = data.estudios || [];
-    scPuedeColocacion = data.puedeColocacion === true;
-    scColocPend = data.colocacionPend ? 'coloc' : '';
-    scDatosCargados = true;
-    scOrtoData = {
-      activa: !!data.ortodoncia,
-      porcentaje: data.ortoPorcentaje || 0,
-      faseTexto: data.ortoFaseTexto || 'Fase 1: Alineación y nivelación'
-    };
-    return true;
-  }catch(e){ console.error('leer citas error', e); return null; }
+    try{
+      data = await scLeerDocRest(llave);
+    }catch(e){
+      // ruta de respaldo: el motor de Firebase
+      console.warn('lectura rápida falló, uso el motor', e);
+      if(!(await scAsegurarFirebase(20000))) throw e;
+      if(!scAuthListo) await scConTope(scIniciarAuth(), 20000);
+      const doc = await scConTope(scDB.collection('citas_pacientes').doc(llave).get(), 20000);
+      data = doc.exists ? doc.data() : false;
+    }
+  }catch(e){
+    console.error('leer citas error', e);
+    return scCacheUsar(tel, cod) ? true : null;
+  }
+  if(data === false) return false;
+  scAplicarDoc(data);
+  scCacheGuardar(tel, cod, data);
+  return true;
 }
 
+let scGarantias = [];
+// Una sola lectura a la vez aunque la pidan varias pantallas
+let scFichaPromesa = null, scUltimaLectura = 0;
+function scCargarFicha(){
+  if(!scFichaPromesa){
+    scFichaPromesa = scLeerCitasDeFirebase(localStorage.getItem('sc_citas_tel'), localStorage.getItem('sc_citas_codigo'))
+      .then(r => { if(r === true) scUltimaLectura = Date.now(); return r; })
+      .finally(() => { scFichaPromesa = null; });
+  }
+  return scFichaPromesa;
+}
 let scPlanCache = [];
 let scAvisosRechazo = [];
 let scEstudiosCache = [];
@@ -1807,7 +1986,7 @@ async function scAsegurarDatosOrto(){
   const tel = localStorage.getItem('sc_citas_tel'), cod = localStorage.getItem('sc_citas_codigo');
   if(!tel || !cod) return;
   const antes = scMostrarOrto();
-  await scLeerCitasDeFirebase(tel, cod);
+  await scCargarFicha();
   if(scMostrarOrto() !== antes){
     const act = document.querySelector('.screen.active');
     if(act && act.id === 'screenGuia') scRenderGuia();
@@ -1857,7 +2036,7 @@ function scMensajeErrorCita(e){
 async function scGuardarEstadoCita(id, estado){
   const tel = localStorage.getItem('sc_citas_tel');
   const cod = localStorage.getItem('sc_citas_codigo');
-  if(!scFbOK || !tel || !cod) throw new Error('sin-conexion');
+  if(!tel || !cod || !(await scAsegurarFirebase())) throw new Error('sin-conexion');
   if(!scAuthListo) await scIniciarAuth();
   const llave = await scHashLlave(tel, cod);
   const ref = scDB.collection('citas_pacientes').doc(llave);
@@ -1921,7 +2100,7 @@ async function scReagendarPorWhatsApp(id){
   const cod = localStorage.getItem('sc_citas_codigo');
   const cita = scCitasCache.find(c => String(c.id) === String(id));
   let nombrePaciente = '';
-  if(scFbOK && tel && cod){
+  if(tel && cod && await scAsegurarFirebase()){
     try{
       if(!scAuthListo) await scIniciarAuth();
       const llave = await scHashLlave(tel, cod);
@@ -2008,7 +2187,7 @@ async function scMarcarAsistencia(id, asistio){
   const cita = scCitasCache.find(c => String(c.id) === String(id));
   if(cita) cita.asistio = asistio;
   // guardar en Firebase
-  if(scFbOK && tel && cod){
+  if(tel && cod && await scAsegurarFirebase()){
     try{
       if(!scAuthListo) await scIniciarAuth();
       const llave = await scHashLlave(tel, cod);
@@ -2053,12 +2232,10 @@ async function scRenderCitas(){
   }
 
   // Vinculado: refrescar desde Firebase si aún no hay cache
-  if(!scCitasCache.length && !scCitasCargando){
+  if(!scDatosCargados && !scCitasCargando){
     scCitasCargando = true;
     cont.innerHTML = `<div class="citas-panel"><div class="panel-head">Tus próximas citas</div><div class="panel-sub">Cargando…</div></div>`;
-    const tel = localStorage.getItem('sc_citas_tel');
-    const cod = localStorage.getItem('sc_citas_codigo');
-    await scLeerCitasDeFirebase(tel, cod);
+    await scCargarFicha();
     scCitasCargando = false;
   }
 
@@ -2151,6 +2328,7 @@ function scRenderTabTratamiento(){
   let html = scRenderPlanTratamiento();
   if(scOrtoData && scOrtoData.activa){
     html += scRenderOrtodoncia();
+    html += scRenderGarantia();
     html += scRenderTipCuidado('brackets');
   } else {
     html += scRenderTipCuidado('higiene');
@@ -2158,6 +2336,62 @@ function scRenderTabTratamiento(){
   html += scRenderEstudios();
   return html;
 }
+
+// ===== Garantía de 48 h (colocación o recolocación de brackets) =====
+const SC_GAR_MS = 48 * 3600 * 1000;
+function scGarantiasActivas(){
+  const ahora = Date.now();
+  return (scGarantias || []).filter(g => g && +g.hasta > ahora && +g.hasta - ahora <= SC_GAR_MS + 3600000).sort((a, b) => a.hasta - b.hasta);
+}
+function scGarFecha(ms, conDia){
+  const f = new Date(ms), dias = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'], meses = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+  let h = f.getHours(); const ap = h >= 12 ? 'p.m.' : 'a.m.'; h = h % 12 || 12;
+  const hora = h + ':' + String(f.getMinutes()).padStart(2, '0') + ' ' + ap;
+  return conDia ? dias[f.getDay()] + ' ' + f.getDate() + ' ' + meses[f.getMonth()] + ', ' + hora : hora;
+}
+function scGarReloj(ms){
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return [Math.floor(s / 3600), Math.floor(s % 3600 / 60), s % 60].map(v => String(v).padStart(2, '0')).join(':');
+}
+function scRenderGarantia(){
+  const act = scGarantiasActivas();
+  const intro = 'Cuando te colocamos o recolocamos un bracket, tienes 48 horas de garantía: si se despega en ese tiempo, lo recolocamos sin costo.';
+  if(!act.length){
+    return `<div class="gar-panel"><div class="gar-head">Garantía</div><div class="gar-sub">${intro}</div>
+      <div class="gar-vacia">Ahora no tienes una garantía activa.</div></div>`;
+  }
+  const items = act.map(g => {
+    const resta = g.hasta - Date.now(), ultimas = resta < 6 * 3600000;
+    const coloc = g.tipo === 'coloc', ds = (g.dientes || []).map(String);
+    const dientes = coloc ? '' : `<div class="gi-dientes">${ds.map(d => scNombreDiente(d) + ' (' + d + ')').join(' · ')}</div>`;
+    const txt = ultimas
+      ? `Revisa tus brackets. Si alguno está flojo, avísanos antes de las <b>${scGarFecha(g.hasta, false)}</b>`
+      : (coloc ? `Si se despega algún bracket antes del <b>${scGarFecha(g.hasta, true)}</b>, lo recolocamos <b>sin costo</b>.`
+               : `Si se te vuelve a despegar antes del <b>${scGarFecha(g.hasta, true)}</b>, lo recolocamos <b>sin costo</b>.`);
+    return `<div class="gar-item ${ultimas ? 'ultimas' : ''}">
+      <div class="gi-top"><span>Garantía 48 h</span><span>${ultimas ? 'Últimas horas' : (coloc ? 'Brackets nuevos' : (ds.length > 1 ? 'Brackets recolocados' : 'Bracket recolocado'))}</span></div>
+      <div class="gi-body">${dientes}
+        <div class="gi-reloj sc-gar-reloj" data-fin="${g.hasta}">${scGarReloj(resta)}</div>
+        <div class="gi-rl">horas : minutos : segundos</div>
+        <div class="gi-bar"><i class="sc-gar-bar" data-fin="${g.hasta}" style="width:${Math.round(resta / SC_GAR_MS * 100)}%"></i></div>
+        <div class="gi-txt">${txt}</div>
+        <button class="gi-wa" onclick="scGarAvisar()">Se me despegó · avisar por WhatsApp</button>
+      </div></div>`;
+  }).join('');
+  return `<div class="gar-panel"><div class="gar-head">Garantía</div><div class="gar-sub">${intro}</div>${items}</div>`;
+}
+function scGarAvisar(){
+  const msg = encodeURIComponent('Hola, se me despegó un bracket y estoy dentro de la garantía de 48 horas.' + (scNombrePac ? ' Soy ' + scNombrePac + '.' : ''));
+  window.open('https://wa.me/' + CONFIG.telClinica + '?text=' + msg, '_blank');
+}
+// El reloj avanza cada segundo; al terminar la garantía la sección se actualiza sola
+setInterval(() => {
+  const rs = document.querySelectorAll('.sc-gar-reloj'); if(!rs.length) return;
+  let vencio = false;
+  rs.forEach(el => { const r = +el.dataset.fin - Date.now(); if(r <= 0) vencio = true; el.textContent = scGarReloj(r); });
+  document.querySelectorAll('.sc-gar-bar').forEach(el => { el.style.width = Math.max(0, Math.round((+el.dataset.fin - Date.now()) / SC_GAR_MS * 100)) + '%'; });
+  if(vencio){ const act = document.querySelector('.screen.active'); if(act && act.id === 'screenTratamiento') scRenderTratamiento(); }
+}, 1000);
 
 // Pantalla "Mi Tratamiento" (sección propia, desde la tarjeta del inicio)
 async function scRenderTratamiento(){
@@ -2174,7 +2408,7 @@ async function scRenderTratamiento(){
   }
   const tel = localStorage.getItem('sc_citas_tel');
   const cod = localStorage.getItem('sc_citas_codigo');
-  if(!scCitasCache.length && tel && cod){ await scLeerCitasDeFirebase(tel, cod); }
+  if(!scDatosCargados && tel && cod){ await scCargarFicha(); }
   cont.innerHTML = scRenderTabTratamiento();
 }
 
@@ -2287,7 +2521,7 @@ async function scCerrarAvisoRechazo(idAviso){
   // guardar en Firebase (quitar el aviso)
   const tel = localStorage.getItem('sc_citas_tel');
   const cod = localStorage.getItem('sc_citas_codigo');
-  if(scFbOK && tel && cod){
+  if(tel && cod && await scAsegurarFirebase()){
     try{
       if(!scAuthListo) await scIniciarAuth();
       const llave = await scHashLlave(tel, cod);
@@ -2624,13 +2858,36 @@ async function scRefrescarApp(){
 }
 
 /* ---------- Init ---------- */
+// Actualiza la ficha por detrás y repinta solo si algo cambió; luego carga el motor para escribir y notificaciones
+let scArrancando = false;
+async function scArranqueDatos(){
+  if(scArrancando) return; scArrancando = true;
+  try{
+    if(scCitasVinculado() && navigator.onLine !== false){
+      const antes = scFirmaDatos();
+      const ok = await scCargarFicha();
+      if(ok === true && scFirmaDatos() !== antes) scRepintarDatos();
+    }
+  }catch(e){ console.error('arranque datos', e); }
+  scArrancando = false;
+  setTimeout(() => scAsegurarFirebase(), 1500);
+}
+function scRepintarDatos(){
+  const act = document.querySelector('.screen.active'), id = act ? act.id : '';
+  try{ scRenderCitas(); }catch(e){}
+  try{ scActualizarAvisoProximaCita(); }catch(e){}
+  try{ if(id === 'screenTratamiento') scRenderTratamiento(); }catch(e){}
+  try{ if(id === 'screenGuia') scRenderGuia(); }catch(e){}
+  try{ if(id === 'screenUrgencia') scRenderUrgList(); }catch(e){}
+}
 // Marca de "último uso": le avisa al consultorio que el paciente abrió la app (máx. 1 vez cada 6 h por dispositivo)
 async function scRegistrarUso(){
   try{
     const tel = localStorage.getItem('sc_citas_tel'), cod = localStorage.getItem('sc_citas_codigo');
-    if(!scFbOK || !tel || !cod) return;
+    if(!tel || !cod) return;
     const ult = +localStorage.getItem('sc_uso_ts') || 0;
     if(Date.now() - ult < 6*3600*1000) return;
+    if(!(await scAsegurarFirebase())) return;
     if(!scAuthListo) await scIniciarAuth();
     const llave = await scHashLlave(tel, cod);
     await scDB.collection('citas_pacientes').doc(llave).update({ ultimoUso: Date.now() });
@@ -2642,30 +2899,22 @@ window.addEventListener('DOMContentLoaded', () => {
   scAplicarFestividad(); // avatar y saludo festivo si aplica
   scActualizarAvisoProximaCita(); // saludo (con festividad si hay)
   scActualizarBannerInstalar();
-  scIniciarAuth(); // login anónimo de Firebase para leer citas
+  if(scCitasVinculado()) scCacheUsar(localStorage.getItem('sc_citas_tel'), localStorage.getItem('sc_citas_codigo'));   // al instante, aun sin señal
   scRenderCitas(); // actualiza el resumen de citas en el home
+  if(scCitasCache.length || scDatosCargados) scActualizarAvisoProximaCita();
+  scArranqueDatos();
   scLlenarSelectsPrefs();
   scActualizarBotonPush(); // estado del botón de notificaciones
   // punto de sincronización según internet
-  scSetSync(navigator.onLine && scFbOK);
-  window.addEventListener('online', ()=>scSetSync(scFbOK));
+  scSetSync(navigator.onLine);
+  window.addEventListener('online', ()=>{ scSetSync(true); scArranqueDatos(); });
   window.addEventListener('offline', ()=>scSetSync(false));
-  // notificaciones recibidas mientras la app está abierta
-  if(scMessaging){
-    try{
-      scMessaging.onMessage(function(payload){
-        const t = (payload.notification && payload.notification.title) || 'SmileLike';
-        const b = (payload.notification && payload.notification.body) || '';
-        alert(`🔔 ${t}\n\n${b}`);
-      });
-    }catch(e){ console.log('onMessage no disponible', e); }
-  }
   if ('serviceWorker' in navigator){
     navigator.serviceWorker.register('sw.js').catch(()=>{});
     setTimeout(() => scRenovarToken(false), 3500);                       // al abrir la app
     setTimeout(scRegistrarUso, 5000);
     document.addEventListener('visibilitychange', () => {                 // al volver a ella
-      if(document.visibilityState === 'visible'){ scRenovarToken(false); setTimeout(scRegistrarUso, 2500); }
+      if(document.visibilityState === 'visible'){ scRenovarToken(false); setTimeout(scRegistrarUso, 2500); if(Date.now() - scUltimaLectura > 5*60*1000) scArranqueDatos(); }
     });
   }
 });
