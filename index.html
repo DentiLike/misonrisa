@@ -276,6 +276,8 @@ img{max-width:100%; display:block}
 .gar-item{border:2px solid var(--teal); border-radius:16px; overflow:hidden; margin-top:12px}
 .gar-item .gi-top{background:var(--teal); color:#04342c; font-weight:700; font-size:.82rem; padding:7px 12px; display:flex; justify-content:space-between; gap:8px}
 .gar-item .gi-body{padding:12px}
+.gar-item .gi-top span:first-child{white-space:nowrap}
+.gar-item .gi-top span:last-child{text-align:right}
 .gar-item .gi-dientes{font-size:.82rem; color:#334155; margin-bottom:4px}
 .gar-item .gi-reloj{font-size:2rem; font-weight:800; color:var(--azul-osc); letter-spacing:1px; font-variant-numeric:tabular-nums; line-height:1.1}
 .gar-item .gi-rl{font-size:.7rem; color:var(--gris)}
@@ -286,6 +288,13 @@ img{max-width:100%; display:block}
 .gar-item.ultimas{border-color:var(--ambar)} .gar-item.ultimas .gi-top{background:#fac775; color:#633806}
 .gar-item.ultimas .gi-reloj{color:#854f0b} .gar-item.ultimas .gi-bar i{background:var(--ambar)}
 .gar-vacia{background:var(--fondo); border-radius:14px; padding:12px; font-size:.84rem; color:var(--gris); text-align:center}
+.gar-btn{display:flex; width:100%; align-items:center; justify-content:space-between; gap:10px; border:2px solid var(--borde); background:#fff; border-radius:16px; padding:12px 14px; font:inherit; cursor:pointer; text-align:left}
+.gar-btn .gb-t{font-weight:800; letter-spacing:.6px; color:var(--azul-osc); font-size:1rem}
+.gar-btn .gb-s{font-size:.8rem; color:var(--gris)}
+.gar-btn .gb-f{color:var(--gris); font-size:1.1rem; transition:transform .2s}
+.gar-btn.on{border-color:var(--teal); background:#effaf8} .gar-btn.on .gb-t{color:var(--teal-osc)} .gar-btn.on .gb-s{color:#085041; font-weight:700}
+.gar-btn.abierto .gb-f{transform:rotate(180deg)}
+.gar-panel.cerrado{padding:0; border:0; box-shadow:none; background:transparent}
 .orto-panel{background:linear-gradient(160deg,var(--teal-osc),var(--azul)); border-radius:20px; padding:20px; margin-top:16px; box-shadow:0 12px 30px rgba(20,64,110,.25)}
 .orto-panel .orto-head{color:#fff; font-weight:700; font-size:1.1rem; font-family:'Fredoka',sans-serif; margin-bottom:3px}
 .orto-panel .orto-sub{color:rgba(255,255,255,.8); font-size:.8rem; margin-bottom:16px}
@@ -2380,23 +2389,28 @@ function scGarReloj(ms){
   const s = Math.max(0, Math.floor(ms / 1000));
   return [Math.floor(s / 3600), Math.floor(s % 3600 / 60), s % 60].map(v => String(v).padStart(2, '0')).join(':');
 }
-function scRenderGarantia(){
+let scGarAbierta = false;
+function scGarHorasTxt(act){ return act.length ? 'Activa · quedan ' + Math.max(1, Math.ceil((act[0].hasta - Date.now()) / 3600000)) + ' h' : 'Sin garantía activa'; }
+function scRenderGarantia(){ return `<div id="scGarBox">${scGarInterior()}</div>`; }
+function scGarToggle(){ scGarAbierta = !scGarAbierta; const el = document.getElementById('scGarBox'); if(el) el.innerHTML = scGarInterior(); }
+function scGarInterior(){
   const act = scGarantiasActivas();
+  const boton = `<button class="gar-btn ${act.length ? 'on' : ''} ${scGarAbierta ? 'abierto' : ''}" onclick="scGarToggle()">
+      <span><span class="gb-t">GARANTÍA</span><br><span class="gb-s sc-gar-horas" data-fin="${act.length ? act[0].hasta : ''}">${scGarHorasTxt(act)}</span></span><span class="gb-f">▾</span></button>`;
+  if(!scGarAbierta) return `<div class="gar-panel cerrado" style="margin-top:16px">${boton}</div>`;
   const intro = 'Cuando te colocamos o recolocamos un bracket, tienes 48 horas de garantía: si se despega en ese tiempo, lo recolocamos sin costo.';
-  if(!act.length){
-    return `<div class="gar-panel"><div class="gar-head">Garantía</div><div class="gar-sub">${intro}</div>
-      <div class="gar-vacia">Ahora no tienes una garantía activa.</div></div>`;
-  }
   const items = act.map(g => {
     const resta = g.hasta - Date.now(), ultimas = resta < 6 * 3600000;
-    const coloc = g.tipo === 'coloc', ds = (g.dientes || []).map(String);
+    const coloc = g.tipo === 'coloc', ds = (g.dientes || []).map(String), arc = g.arcada === 'sup' ? 'sup' : g.arcada === 'inf' ? 'inf' : '';
     const dientes = coloc ? '' : `<div class="gi-dientes">${ds.map(d => scNombreDiente(d) + ' (' + d + ')').join(' · ')}</div>`;
+    const etiqueta = ultimas ? 'Últimas horas' : coloc ? ('Brackets nuevos' + (arc ? ' · arcada ' + (arc === 'sup' ? 'superior' : 'inferior') : '')) : (ds.length > 1 ? 'Brackets recolocados' : 'Bracket recolocado');
+    const cuales = arc === 'sup' ? 'algún bracket de arriba' : arc === 'inf' ? 'algún bracket de abajo' : 'algún bracket';
     const txt = ultimas
       ? `Revisa tus brackets. Si alguno está flojo, avísanos antes de las <b>${scGarFecha(g.hasta, false)}</b>`
-      : (coloc ? `Si se despega algún bracket antes del <b>${scGarFecha(g.hasta, true)}</b>, lo recolocamos <b>sin costo</b>.`
+      : (coloc ? `Si se despega ${cuales} antes del <b>${scGarFecha(g.hasta, true)}</b>, lo recolocamos <b>sin costo</b>.`
                : `Si se te vuelve a despegar antes del <b>${scGarFecha(g.hasta, true)}</b>, lo recolocamos <b>sin costo</b>.`);
     return `<div class="gar-item ${ultimas ? 'ultimas' : ''}">
-      <div class="gi-top"><span>Garantía 48 h</span><span>${ultimas ? 'Últimas horas' : (coloc ? 'Brackets nuevos' : (ds.length > 1 ? 'Brackets recolocados' : 'Bracket recolocado'))}</span></div>
+      <div class="gi-top"><span>Garantía 48 h</span><span>${etiqueta}</span></div>
       <div class="gi-body">${dientes}
         <div class="gi-reloj sc-gar-reloj" data-fin="${g.hasta}">${scGarReloj(resta)}</div>
         <div class="gi-rl">horas : minutos : segundos</div>
@@ -2405,7 +2419,7 @@ function scRenderGarantia(){
         <button class="gi-wa" onclick="scGarAvisar()">Se me despegó · avisar por WhatsApp</button>
       </div></div>`;
   }).join('');
-  return `<div class="gar-panel"><div class="gar-head">Garantía</div><div class="gar-sub">${intro}</div>${items}</div>`;
+  return `<div class="gar-panel" style="margin-top:16px">${boton}<div class="gar-sub" style="margin-top:12px">${intro}</div>${items || '<div class="gar-vacia">Ahora no tienes una garantía activa.</div>'}</div>`;
 }
 function scGarAvisar(){
   const msg = encodeURIComponent('Hola, se me despegó un bracket y estoy dentro de la garantía de 48 horas.' + (scNombrePac ? ' Soy ' + scNombrePac + '.' : ''));
@@ -2413,6 +2427,7 @@ function scGarAvisar(){
 }
 // El reloj avanza cada segundo; al terminar la garantía la sección se actualiza sola
 setInterval(() => {
+  document.querySelectorAll('.sc-gar-horas').forEach(el => { const f = +el.dataset.fin; if(f){ if(f <= Date.now()){ const act = document.querySelector('.screen.active'); if(act && act.id === 'screenTratamiento') scRenderTratamiento(); } else el.textContent = 'Activa · quedan ' + Math.max(1, Math.ceil((f - Date.now()) / 3600000)) + ' h'; } });
   const rs = document.querySelectorAll('.sc-gar-reloj'); if(!rs.length) return;
   let vencio = false;
   rs.forEach(el => { const r = +el.dataset.fin - Date.now(); if(r <= 0) vencio = true; el.textContent = scGarReloj(r); });
